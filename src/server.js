@@ -10,6 +10,7 @@ import qrcodeTerminal from "qrcode-terminal";
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
+  jidNormalizedUser,
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 
@@ -213,12 +214,24 @@ app.post("/send", requireApiKey, async (req, res) => {
     }
 
     const { to, message } = req.body || {};
-    const jid = normalizeJid(to);
+    let jid = normalizeJid(to);
     if (!jid || typeof message !== "string" || !message.trim()) {
       return res.status(400).json({
         success: false,
         error: "Valid 'to' phone number and non-empty 'message' are required.",
       });
+    }
+
+    if (!jid.endsWith("@g.us")) {
+      const myJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : null;
+      if (myJid && jid === myJid) {
+        jid = myJid;
+      } else {
+        const lookup = await sock.onWhatsApp(jid).catch(() => []);
+        if (Array.isArray(lookup) && lookup[0]?.exists && lookup[0]?.jid) {
+          jid = lookup[0].jid;
+        }
+      }
     }
 
     const result = await sock.sendMessage(jid, { text: message.trim() });
