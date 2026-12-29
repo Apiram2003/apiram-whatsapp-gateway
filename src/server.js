@@ -164,7 +164,9 @@ app.get("/status", requireApiKey, (_req, res) => {
     success: true,
     status: connectionStatus,
     connected: connectionStatus === "open",
-    user: connectedUser ? { id: connectedUser.id, name: connectedUser.name || null } : null,
+    user: connectedUser
+      ? { id: connectedUser.id, lid: connectedUser.lid || null, name: connectedUser.name || null }
+      : null,
     hasQr: Boolean(latestQrString),
   });
 });
@@ -234,7 +236,19 @@ app.post("/send", requireApiKey, async (req, res) => {
       }
     }
 
-    const result = await sock.sendMessage(jid, { text: message.trim() });
+    let result;
+    try {
+      result = await sock.sendMessage(jid, { text: message.trim() });
+    } catch (firstErr) {
+      const myJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : null;
+      const myLid = sock.user?.lid ? jidNormalizedUser(sock.user.lid) : null;
+      if (myLid && myJid && jid === myJid) {
+        result = await sock.sendMessage(myLid, { text: message.trim() });
+        jid = myLid;
+      } else {
+        throw firstErr;
+      }
+    }
     return res.json({
       success: true,
       messageId: result?.key?.id || null,
